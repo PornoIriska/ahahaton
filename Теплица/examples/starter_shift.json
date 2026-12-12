@@ -1,0 +1,9 @@
+[
+  {"operation": "profile_list"},
+  {"operation": "profile_add", "name": "Вечерний уход", "ordered_steps": ["irrigation", "climate"],
+   "dry_below_pct": 25, "fan_on_c": 28, "fan_off_c": 25},
+  {"operation": "cycle_start", "name": "Вечерний уход"},
+  {"operation": "archive_list"},
+  {"operation": "profile_remove", "name": "Вечерний уход"},
+  {"operation": "profile_list"}
+]

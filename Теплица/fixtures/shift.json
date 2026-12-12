@@ -1,0 +1,78 @@
+{
+  "format_version": 1,
+  "profile": {
+    "name": "Рассада",
+    "ordered_steps": ["climate", "irrigation"],
+    "capacity_l": 10, "reserve_l": 1, "dose_l": 2,
+    "dry_below_pct": 30, "dose_gain_pp": 12,
+    "fan_on_c": 28, "fan_off_c": 25, "cooling_per_tick_c": 1,
+    "max_sample_age_ticks": 2
+  },
+  "conventions": "Начальный снимок на такте 0; ожидания относятся к контрольному решению. Каналы, кроме явно замороженных, обновляются каждый шаг. auto_climate всегда включён.",
+  "trials": [
+    {
+      "id": "water", "label": "Штатный полив",
+      "goal": "Полить сухую почву одной порцией.",
+      "initial": {"water_l": 5, "soil_pct": 24, "temp_c": 24, "fan_on": false},
+      "auto_water": true,
+      "steps": [
+        {"tick": 1, "do": "advance", "expect": {"water_l": 3, "soil_pct": 36, "dose_count": 1}},
+        {"tick": 2, "do": "advance", "expect": {"water_l": 3, "soil_pct": 36, "dose_count": 1}}
+      ]
+    },
+    {
+      "id": "heat", "label": "Перегрев",
+      "goal": "Охладить теплицу вентиляцией.",
+      "initial": {"water_l": 6, "soil_pct": 45, "temp_c": 29, "fan_on": false},
+      "auto_water": true,
+      "steps": [
+        {"tick": 1, "do": "advance", "expect": {"temp_c": 29, "fan_on": true}},
+        {"tick": 2, "do": "advance", "expect": {"temp_c": 28, "fan_on": true}},
+        {"tick": 3, "do": "advance", "expect": {"temp_c": 27, "fan_on": true}},
+        {"tick": 4, "do": "advance", "expect": {"temp_c": 26, "fan_on": true}},
+        {"tick": 5, "do": "advance", "expect": {"temp_c": 25, "fan_on": false, "dose_count": 0}}
+      ]
+    },
+    {
+      "id": "reserve", "label": "Резерв воды",
+      "goal": "Сохранить резерв при ручном поливе.",
+      "initial": {"water_l": 2, "soil_pct": 24, "temp_c": 29, "fan_on": true},
+      "auto_water": false,
+      "steps": [
+        {"tick": 1, "do": "manual_water", "litres": 2, "expect": {"water_l": 2, "soil_pct": 24, "dose_count": 0, "reason": "reserve", "fan_on": true}}
+      ]
+    },
+    {
+      "id": "sensor", "label": "Отказ датчика",
+      "goal": "Поливать только по свежей пробе.",
+      "initial": {"water_l": 9, "soil_pct": 24, "temp_c": 29, "fan_on": false},
+      "auto_water": true,
+      "initial_measurement": {"soil_pct": 24, "measured_tick": -2},
+      "steps": [
+        {"tick": 1, "do": "advance", "sensor_updates": {"soil": false}, "expect": {"age_ticks": 3, "fan_on": true, "water_l": 9, "dose_count": 0, "reason": "stale"}},
+        {"tick": 2, "do": "advance", "expect": {"age_ticks": 4, "fan_on": true, "water_l": 9, "dose_count": 0}},
+        {"tick": 3, "do": "advance", "sensor_updates": {"soil": true}, "expect": {"age_ticks": 0, "fan_on": true, "water_l": 7, "soil_pct": 36, "dose_count": 1}}
+      ]
+    },
+    {
+      "id": "manual_stale", "label": "Старая проба",
+      "goal": "Ручной полив требует свежей пробы.",
+      "initial": {"water_l": 8, "soil_pct": 20, "temp_c": 24, "fan_on": false},
+      "auto_water": false,
+      "initial_measurement": {"soil_pct": 20, "measured_tick": -2},
+      "steps": [
+        {"tick": 1, "do": "manual_water", "litres": 2, "sensor_updates": {"soil": false}, "expect": {"water_l": 8, "soil_pct": 20, "age_ticks": 3, "dose_count": 0, "issued_l": 0, "reason": "stale"}}
+      ]
+    },
+    {
+      "id": "repeat_sample", "label": "Вторая порция",
+      "goal": "Для второй порции нужна новая проба.",
+      "initial": {"water_l": 8, "soil_pct": 24, "temp_c": 24, "fan_on": false},
+      "auto_water": false,
+      "steps": [
+        {"tick": 1, "do": "manual_water", "litres": 2, "expect": {"water_l": 6, "soil_pct": 36, "age_ticks": 0, "dose_count": 1, "issued_l": 2, "reason": null}},
+        {"tick": 2, "do": "manual_water", "litres": 2, "sensor_updates": {"soil": false}, "expect": {"water_l": 6, "soil_pct": 36, "age_ticks": 1, "dose_count": 1, "issued_l": 0, "reason": "sample_already_used"}}
+      ]
+    }
+  ]
+}
