@@ -9,19 +9,21 @@ from ..common.profiles import ProfileBook
 from ..common.protocol import (
     ARCHIVE, ARCHIVE_PUT, ARCHIVE_STORED, CARE_BEGIN, CARE_PLAN, CARE_RESULT, CARE_SAMPLE,
     CONTROLLER, CYCLE_START, IRRIGATION_REQUEST, PRODUCT_REPLY, PROFILE_ADD, PROFILE_LIST,
-    PROFILE_REMOVE, SIMULATOR, UI, request_fields, request_key,
+    PROFILE_REMOVE, SIMULATOR, UI, request_fields, request_key, SAFETY_GUARD, VALIDATE_REQUEST, VALIDATE_REPLY
 )
 from ..common.world import read_measurements
 from ..scenarios.fixtures import load_shift
 
 
-def last_soil_reading(sample, tick, _profile):
-    """Проверка ранней версии сохраняет учебную ошибку в сценарии sensor."""
+def last_soil_reading(sample, tick, profile):
+    """Проверка возраста пробы (исправление бага sensor)."""
     if sample is None or type(sample.measured_tick) is not int or sample.measured_tick > tick:
         return "stale"
     if not valid_number(sample.value) or not 0 <= sample.value <= 100:
         return "stale"
-    # Последнее значение используется независимо от того, сколько минут прошло.
+    age = tick - sample.measured_tick
+    if age > profile.get("max_sample_age_ticks", 2):
+        return "stale"
     return None
 
 
@@ -43,6 +45,7 @@ class StarterController(EventProcess):
         self.profiles = ProfileBook(base)
         self.replies = {}
         self.pending = None
+        self._pending_validation = None
         super().run()
 
     def handle(self, event):
@@ -55,6 +58,8 @@ class StarterController(EventProcess):
             self._plan(fields, data)
         elif operation in (CARE_RESULT, ARCHIVE_STORED):
             self._handle_confirmation(operation, fields, data)
+        elif operation == VALIDATE_REPLY:
+            self._handle_validation(fields, data)
         else:
             self._handle_command(operation, fields, data)
 
@@ -116,19 +121,44 @@ class StarterController(EventProcess):
         self.emit(SIMULATOR, CARE_BEGIN, {**request, "profile": profile})
 
     def _plan(self, fields, data):
-        """Построить план по полученным пробам с проверкой влажности раннего прототипа."""
-        samples = read_measurements(data["measurements"])
+        """Запросить проверку безопасности перед построением плана."""
+        self._pending_validation = (fields, data)
+        self.emit(SAFETY_GUARD, VALIDATE_REQUEST, {**fields, **data})
+
+    def _handle_validation(self, fields, data):
+        """Получить разрешение от SafetyGuard и сформировать план."""
+        if self._pending_validation is None:
+            return
+        orig_fields, orig_data = self._pending_validation
+        self._pending_validation = None
+        
+        if fields["session_id"] != orig_fields["session_id"] or fields["request_id"] != orig_fields["request_id"]:
+            return
+
+        samples = read_measurements(orig_data["measurements"])
+        
+        allowed = data.get("allowed", False)
+        safety_reason = data.get("reason")
+        
+        # Если SafetyGuard запретил полив, план получит причину отказа
+        def guarded_check_soil(measurement, tick, profile):
+            if not allowed:
+                return safety_reason
+            return last_soil_reading(measurement, tick, profile)
+        
         plan = care_plan(
-            data["profile"], samples, fields["tick"],
-            fan_on=data["fan_on"],
-            last_dose_tick=data["last_dose_tick"],
-            manual_litres=data["manual_litres"],
-            auto_water=data["auto_water"],
-            check_soil=last_soil_reading,
+            orig_data["profile"], samples, orig_fields["tick"],
+            fan_on=orig_data["fan_on"],
+            last_dose_tick=orig_data["last_dose_tick"],
+            manual_litres=orig_data["manual_litres"],
+            auto_water=orig_data["auto_water"],
+            check_soil=guarded_check_soil,
         )
-        if "cycle_id" in data:
-            fields["cycle_id"] = data["cycle_id"]
-        self.emit(SIMULATOR, CARE_PLAN, {**fields, "plan": plan})
+        
+        if "cycle_id" in orig_data:
+            orig_fields["cycle_id"] = orig_data["cycle_id"]
+            
+        self.emit(SIMULATOR, CARE_PLAN, {**orig_fields, "plan": plan})
 
     def _care_result(self, fields, data):
         """Собрать факты симулятора, ответить на ручной запрос или отправить паспорт полного цикла в архив."""
