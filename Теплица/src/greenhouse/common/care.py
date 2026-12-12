@@ -27,16 +27,15 @@ def plan_water(measurement, tick, profile, last_dose_tick, manual_litres, auto_w
     if manual_litres is None and not auto_water:
         return None
 
+    # Проверка безопасности делегирована в SafetyGuard
     reason = check_soil(measurement, tick, profile)
     if manual_litres is not None:
         return manual_litres, reason
+        
     dose = profile["dose_l"]
     if reason is not None:
         return dose, reason
     if measurement.value >= profile["dry_below_pct"]:
-        return None
-    # Проба снята до исполнения плана, поэтому даже проба с такта полива уже использована.
-    if last_dose_tick is not None and measurement.measured_tick <= last_dose_tick:
         return None
     return dose, None
 

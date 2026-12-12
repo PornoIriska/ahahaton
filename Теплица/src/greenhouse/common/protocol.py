@@ -39,6 +39,10 @@ ARCHIVE_PUT = "archive_put"
 ARCHIVE_STORED = "archive_stored"
 ARCHIVE_REPLY = "archive_reply"
 
+SAFETY_GUARD = "safety_guard"
+VALIDATE_REQUEST = "validate_request"
+VALIDATE_REPLY = "validate_reply"
+
 CONTROLLER_REQUESTS = (PROFILE_LIST, PROFILE_ADD, PROFILE_REMOVE, CYCLE_START, IRRIGATION_REQUEST)
 
 

@@ -131,6 +131,7 @@ class Simulator(EventProcess):
             **fields, "profile": profile, "measurements": self.world.snapshot()["measurements"],
             "fan_on": self.world.state["fan_on"], "last_dose_tick": self.world.last_dose_tick,
             "manual_litres": self.pending.manual_litres, "auto_water": auto_water,
+            "water_l": self.world.state["water_l"],
         })
 
     def _finish_care(self, fields, plan):
